@@ -84,3 +84,7 @@ instructions. The cipher is the likely cause, but it has not been measured on it
 ¹ Bun ran with certificate verification off.
 
 Reproduce with `examples/bench`: `bench URL N [fresh] [ca=cert.der]`.
+
+## License
+
+clever-web is licensed under the [Apache License 2.0 with LLVM Exceptions](LICENSE) (`Apache-2.0 WITH LLVM-exception`), like the rest of CleverLang. It covers every version of this repository, including commits made before the license file was added. See [NOTICE](NOTICE).
