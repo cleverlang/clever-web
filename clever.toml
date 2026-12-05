@@ -2,5 +2,5 @@
 name = "web"
 
 [deps]
-https = { path = "../clever-https" }
+https = { hash = "sha256:7fc46f0f5253440ac814cb7f8e02321cc4e67fc59011ef86b545256c4c853756", caps = ["Net", "Rng"] }  # https@0.1.0 https://pkg.cleverlang.org/tarballs/https/https-0.1.0.tar.gz
 gzip = { hash = "sha256:1721cd90c311b5b719e1b60d19e275033dcd687ba84cc28b253680d65b457a13", caps = [] }  # gzip@0.1.0 https://pkg.cleverlang.org/tarballs/gzip/gzip-0.1.0.tar.gz

@@ -20,7 +20,7 @@ import https.{Tls, tlsConnect, tcpConnect, tlsNone, tlsAgain, tlsFail, defaultAn
 import gzip.{gunzip, gzipSize, gzipWorkspaceSize, gzipIsError}
 
 internal const READ_BUF: U64 = 65536u64
-internal const MAX_BODY: U64 = 1073741824u64     // 1 GiB
+internal const MAX_BODY: U64 = 16777216u64       // 16 MiB: a body (and its copies) must fit the program's heap (`@limits(heap = ..)`, default 64 MiB)
 internal const MAX_HEAD: U64 = 1048576u64        // 1 MiB of status line and fields
 
 data Client(val keys: Buf<Bytes>, val pool: Buf<Tls>, val anchors: Buf<Bytes>, val connectMs: U64, val readMs: U64,
@@ -42,7 +42,8 @@ fun Client.trust(this, der: Bytes): Client {
 // only these anchors (the built-in ones dropped)
 fun Client.trustOnly(this, anchors: Buf<Bytes>): Client = this.copy(anchors = anchors)
 
-// the largest body accepted (bytes; after unzipping); default 1 GiB
+// the largest body accepted (bytes; after unzipping); default 16 MiB. Raise it together with
+// the program's heap: `@limits(heap = 1024 MiB)`
 fun Client.maxBody(this, n: U64): Client = this.copy(maxBody = n)
 
 fun Client.timeout(this, ms: U64): Client = this.copy(readMs = ms)

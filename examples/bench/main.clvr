@@ -3,6 +3,7 @@ package bench
 // bench URL N [fresh] [ca=FILE]: N sequential GETs; prints the time per request and the bytes
 import web.*
 
+@limits(heap = 1024 MiB)
 fun main(io: Io): U8 {
   val (out, err, inp, fs, clock, rng, net, args) = io
   val url = String.fromUtf8(args.bytes(0u64)) ?: ""
@@ -10,7 +11,7 @@ fun main(io: Io): U8 {
   val nb = args.bytes(1u64)
   for (i in 0u64 until nb.len) { count = count * 10u64 + (nb[i] - 48u8).toU64() }
   var fresh = false
-  var http = webClient()
+  var http = webClient().maxBody(268435456u64)
   for (i in 2u64 until args.len()) {
     val a = args.bytes(i)
     if (a.len == 5u64 && a[0u64] == 102u8) { fresh = true }
