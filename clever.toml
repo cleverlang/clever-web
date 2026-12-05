@@ -1,0 +1,6 @@
+[package]
+name = "web"
+
+[deps]
+https = { path = "../clever-https" }
+gzip = { hash = "sha256:1721cd90c311b5b719e1b60d19e275033dcd687ba84cc28b253680d65b457a13", caps = [] }  # gzip@0.1.0 https://pkg.cleverlang.org/tarballs/gzip/gzip-0.1.0.tar.gz
