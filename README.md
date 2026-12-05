@@ -44,23 +44,43 @@ ECDSA P-256 server certificates, and one trust anchor per connection (no chain b
 anchor is tried in turn on `unknown_ca`. The built-in anchors are Google Trust Services WE1 and
 WE2, which cover Cloudflare-fronted hosts such as pkg.cleverlang.org.
 
+## Tests
+
+`examples/test` (36 checks) runs against a local server (`bench/server` in the development
+scratch: plain HTTP, TLS 1.3 with a pinned self-signed P-256 certificate, and a raw socket that
+sends broken responses). It covers:
+
+- redirects: 302, 303 POST→GET, 307 keeping the body, `Authorization` dropped on a host change,
+  loops
+- gzip, HEAD, 204, 304, 103, chunked bodies, and bodies read to the end of the stream
+- re-sending on a stale pooled connection, and never re-sending after a time out
+- `maxBody`
+- nine hostile responses: each comes back as a failed `Response`, never a trap. They include a
+  20-digit chunk size, 19- and 20-digit Content-Lengths, a head, chunk or body cut off, bad gzip,
+  and two Content-Lengths.
+
 ## Speed
 
-These numbers are from an Apple Silicon Mac against a local Go server (TLS 1.3, self-signed P-256
-certificate), with sequential requests. clever-web is a `--release` build.
+Measured on an Apple Silicon Mac under heavy unrelated load (load average about 70) against a
+local Go server, with sequential requests. Each cell is the median of 5 runs, with the range in
+brackets; the clients ran interleaved, so compare across a row more than with other
+measurements. clever-web is a `--release` build.
 
-| | clever-web | Go net/http | Bun fetch | Node fetch | curl |
-|---|---|---|---|---|---|
-| small GET, keep-alive, HTTP | 72 µs | 62 µs | 62 µs | 89 µs | 239 µs |
-| small GET, keep-alive, HTTPS | 95 µs | 55 µs | 75 µs | 91 µs | 296 µs |
-| new HTTPS connection per request | 915 µs | 681 µs | 411 µs¹ | 1391 µs | |
-| new process + handshake | 7.2 ms | | | | 14.4 ms |
-| 1 MiB body, HTTP | 3.2 GB/s | 4.4 GB/s | 4.0 GB/s | 2.1 GB/s | |
-| 1 MiB body, HTTPS | 580 MB/s² | 1.9 GB/s | 1.6 GB/s | 1.1 GB/s | |
-| chunked 1 MiB, HTTPS | 508 MB/s² | 1.7 GB/s | 1.4 GB/s | 808 MB/s | |
+| | clever-web | Go net/http | Bun fetch | Node fetch |
+|---|---|---|---|---|
+| small GET, keep-alive, HTTP | **67 µs** (66–102) | 139 µs (139–153) | 221 µs (153–242) | 220 µs (204–224) |
+| small GET, keep-alive, HTTPS | **98 µs** (94–106) | 129 µs (124–186) | 265 µs (239–289) | 238 µs (231–242) |
+| new HTTPS connection per request | 1.35 ms | 1.39 ms | 1.03 ms¹ | 3.1 ms |
+| 1 MiB body, HTTP | 2.5 GB/s | 2.7 GB/s | 1.3 GB/s | 0.85 GB/s |
+| 1 MiB body, HTTPS | 491 MB/s | **1.13 GB/s** | 811 MB/s | 525 MB/s |
+| chunked 1 MiB, HTTPS | 454 MB/s | **1.02 GB/s** | 657 MB/s | 431 MB/s |
 
-¹ Bun ran with certificate verification off. ² tls13 has only ChaCha20-Poly1305 in software,
-while the others negotiate AES-128-GCM on the CPU's AES instructions. HTTPS bulk throughput is
-bound by the cipher, not by this package.
+Per request, clever-web is as fast as or faster than Go, and faster than Bun and Node. Its
+handshakes take about as long as Go's: X25519MLKEM768 plus an ECDSA P-256 check. On large
+HTTPS bodies it runs at about half Go's speed. tls13 decrypts with ChaCha20-Poly1305 in
+software, while the other clients negotiated AES-128-GCM, which uses the CPU's AES
+instructions. The cipher is the likely cause, but it has not been measured on its own.
+
+¹ Bun ran with certificate verification off.
 
 Reproduce with `examples/bench`: `bench URL N [fresh] [ca=cert.der]`.

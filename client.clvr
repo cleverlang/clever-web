@@ -24,11 +24,12 @@ internal const MAX_BODY: U64 = 1073741824u64     // 1 GiB
 internal const MAX_HEAD: U64 = 1048576u64        // 1 MiB of status line and fields
 
 data Client(val keys: Buf<Bytes>, val pool: Buf<Tls>, val anchors: Buf<Bytes>, val connectMs: U64, val readMs: U64,
-  val agent: Bytes, val maxRedirects: U64, val wantGzip: Bool, val maxIdle: U64, val buf: Bytes)
+  val agent: Bytes, val maxRedirects: U64, val wantGzip: Bool, val maxIdle: U64, val buf: Bytes,
+  val maxBody: U64)
 
 fun webClient(): Client =
   Client(Buf<Bytes>(), Buf<Tls>(), defaultAnchors(), 15000u64, 30000u64, ub("clever-web/0.1"), 5u64, false, 16u64,
-    Bytes.zeros(READ_BUF))
+    Bytes.zeros(READ_BUF), MAX_BODY)
 
 // trust anchor `der` (an issuing CA or a pinned certificate, DER), tried before the others
 fun Client.trust(this, der: Bytes): Client {
@@ -40,6 +41,9 @@ fun Client.trust(this, der: Bytes): Client {
 
 // only these anchors (the built-in ones dropped)
 fun Client.trustOnly(this, anchors: Buf<Bytes>): Client = this.copy(anchors = anchors)
+
+// the largest body accepted (bytes; after unzipping); default 1 GiB
+fun Client.maxBody(this, n: U64): Client = this.copy(maxBody = n)
 
 fun Client.timeout(this, ms: U64): Client = this.copy(readMs = ms)
 fun Client.connectTimeout(this, ms: U64): Client = this.copy(connectMs = ms)
@@ -164,7 +168,7 @@ fun Client.exchange(&mut this, net: &mut Net, rng: &mut Rng, clock: &mut Clock, 
         break
       }
     } else {
-      val g = readResponse(net, t, buf, isHead, ms, urlText)
+      val g = readResponse(net, t, buf, isHead, ms, urlText, this.maxBody)
       if (!g.any && reused) { t.close(net) } else {
         if (g.keep && t.ok()) { this.give(net, u, t) } else { t.close(net) }
         result = g.resp.share()
@@ -177,6 +181,8 @@ fun Client.exchange(&mut this, net: &mut Net, rng: &mut Rng, clock: &mut Clock, 
 }
 
 // ---- reading a response -----------------------------------------------------------------
+
+internal fun tooBig(max: U64): String = "the body is larger than $max bytes"
 
 internal fun gotFail(why: String, url: &String, any: Bool): Got = Got(failedResponse(why, url.share()), false, any)
 
@@ -242,7 +248,7 @@ internal fun dechunk(b: &Bytes, from: U64, end: U64): Bytes {
   out
 }
 
-internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: Bool, ms: U64, url: &String): Got {
+internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: Bool, ms: U64, url: &String, maxBody: U64): Got {
   var acc = Bytes.withCapacity(READ_BUF)
   var why = Bytes()
   var scanned = 0u64
@@ -259,7 +265,9 @@ internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: B
       scanned = if (acc.len > 3u64) { acc.len - 3u64 } else { 0u64 }
       if (acc.len > MAX_HEAD) { return gotFail("the response head is larger than 1 MiB", url, true) }
       if (!more(net, t, buf, acc, ms, why)) {
-        if (why.len > 0u64) { return gotFail(txt(why), url, acc.len > 0u64) }
+        // a pooled connection the server closed is re-sent once; a time out never is (the
+        // server may be working on it)
+        if (why.len > 0u64) { return gotFail(txt(why), url, acc.len > 0u64 || startsWith(why, b"timed out")) }
         return gotFail("the server closed the connection before answering", url, acc.len > 0u64)
       }
     }
@@ -313,7 +321,7 @@ internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: B
       if (st == 2u64) { return gotFail("a malformed chunked body", url, true) }
       if (st == 1u64) { end = p; break }
       resume = p
-      if (acc.len - start > MAX_BODY) { return gotFail("the body is larger than 1 GiB", url, true) }
+      if (acc.len - start > maxBody) { return gotFail(tooBig(maxBody), url, true) }
       if (!more(net, t, buf, acc, ms, why)) {
         val w = if (why.len > 0u64) { txt(why) } else { "the server closed the connection inside a chunked body" }
         return gotFail(w, url, true)
@@ -322,7 +330,7 @@ internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: B
     body = dechunk(acc, start, end)
     if (end < acc.len) { keep = false }
   } else if (hasLen) {
-    if (clen > MAX_BODY) { return gotFail("the body is larger than 1 GiB", url, true) }
+    if (clen > maxBody) { return gotFail(tooBig(maxBody), url, true) }
     if (acc.len < start + clen) {
       // the rest straight into a body of the right size
       var b = Bytes.withCapacity(clen)
@@ -344,7 +352,7 @@ internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: B
     // to the end of the stream
     keep = false
     for (k in 0u64 until 100000000u64) {
-      if (acc.len - start > MAX_BODY) { return gotFail("the body is larger than 1 GiB", url, true) }
+      if (acc.len - start > maxBody) { return gotFail(tooBig(maxBody), url, true) }
       if (!more(net, t, buf, acc, ms, why)) {
         if (why.len > 0u64) { return gotFail(txt(why), url, true) }
         break
@@ -354,7 +362,7 @@ internal fun readResponse(net: &mut Net, t: &mut Tls, buf: &mut Bytes, isHead: B
   }
   if (gz && body.len > 0u64) {
     val n = gzipSize(body)
-    if (gzipIsError(n) || n > MAX_BODY) { return gotFail("a bad gzip body", url, true) }
+    if (gzipIsError(n) || n > maxBody) { return gotFail(if (gzipIsError(n)) { "a bad gzip body" } else { tooBig(maxBody) }, url, true) }
     var o = Bytes.zeros(n)
     var ws = Bytes.zeros(gzipWorkspaceSize())
     val r = gunzip(o, body, ws)
