@@ -9,7 +9,7 @@ package web
 // Each step takes the request and gives the next one. Send it with a `Client` (pooled
 // keep-alive connections) or alone: `get(url).send(io.net, io.rng, io.clock)`.
 
-import std.{JsonValue}
+import std.json.{JsonValue}
 
 data Request(val method: Bytes, val url: String, val names: Buf<Bytes>, val values: Buf<Bytes>, val body: Bytes,
   val hasBody: Bool, val timeoutMs: U64, val follow: Bool)

@@ -1,7 +1,7 @@
 package demo
 
 import web.*
-import std.{jsonObject, jsonStr}
+import std.json.{jsonObject, jsonStr}
 
 fun main(io: Io): U8 {
   val (out, err, inp, fs, clock, rng, net, args) = io
