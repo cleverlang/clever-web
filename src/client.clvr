@@ -1,5 +1,7 @@
 package web
 
+public import self.http.*
+
 // The client: HTTP/1.1 over the https package's connections (TLS 1.3, or plain TCP for
 // `http://`), with keep-alive connections pooled by scheme, host and port.
 //
