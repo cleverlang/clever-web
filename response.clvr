@@ -9,7 +9,7 @@ package web
 //   else if (r.failed()) { io.err.println(r.err.utf8) }
 //   else { .. r.status, r.text() .. }
 
-import std.{JsonValue, parseJsonBytes, jsonNull}
+import std.json.{JsonValue, parseJsonBytes, jsonNull}
 
 data Response(val status: U64, val names: Buf<Bytes>, val values: Buf<Bytes>, val body: Bytes, val url: String,
   val err: String)

@@ -5,7 +5,7 @@ connections, chunked and gzip bodies, redirects, and a request builder you chain
 
 ```clever
 import web.*
-import std.{jsonObject, jsonStr}
+import std.json.{jsonObject, jsonStr}
 
 fun main(io: Io): U8 {
   val (out, err, inp, fs, clock, rng, net, args) = io
