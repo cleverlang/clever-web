@@ -1,3 +1,6 @@
+> **Moved:** This repository has moved to [`cleverlang/clever-libs/net/web`](https://github.com/cleverlang/clever-libs/tree/main/net/web) with full git history preserved.
+> Development, issues, and multi-platform FFI packages now live there.
+
 # web: an HTTP client for CleverLang
 
 HTTP/1.1 over TLS 1.3 (the `https` package, on `tls13`) or plain TCP: pooled keep-alive
